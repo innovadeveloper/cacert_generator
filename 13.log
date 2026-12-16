@@ -1,0 +1,97 @@
+sh ca_generator.sh  
+
+===== Laboratorio TLS =====
+Directorio actual: /Users/kenny/Files/ca_abexacloud_certs
+
+ 1) Generar CA autofirmada
+ 2) Generar clave + CSR del servidor
+ 3) Crear archivo de extensiones del servidor
+ 4) Firmar CSR con la CA
+ 5) Verificar cadena (CA → servidor)
+ 6) Listar detalle de un certificado
+ 7) Crear/actualizar truststore PKCS12
+ 8) Ver contenido del truststore PKCS12
+ 9) Detalle de un CSR
+10) Flujo completo (1→2→3→4→5)
+11) Generar CSR reutilizando clave privada existente
+12) Calcular pinning SHA-256 desde un certificado
+13) Revisar certificados presentados por un servername
+ 0) Salir
+
+ Verificar SANs de un crt : openssl x509 -in servidor.crt -noout -ext subjectAltName
+
+Elige una opción: 13
+
+--- Revisar certificados presentados por un servidor ---
+Hostname (servername/SNI) [localhost]: beex-mobile-security.abexa.pe
+Puerto [443]: 
+Conectando a beex-mobile-security.abexa.pe:443 con SNI beex-mobile-security.abexa.pe...
+Connecting to 168.121.46.162
+depth=0 CN=beex-mobile-security
+verify error:num=20:unable to get local issuer certificate
+verify return:1
+depth=0 CN=beex-mobile-security
+verify error:num=21:unable to verify the first certificate
+verify return:1
+depth=0 CN=beex-mobile-security
+verify return:1
+CONNECTED(00000005)
+---
+Certificate chain
+ 0 s:CN=beex-mobile-security
+   i:CN=CA AbexaCloud
+   a:PKEY: RSA, 2048 (bit); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Dec 15 20:36:15 2026 GMT; NotAfter: Dec 15 20:36:15 2027 GMT
+-----BEGIN CERTIFICATE-----
+MIIDHDCCAgSgAwIBAgIJAOb1NltiATZzMA0GCSqGSIb3DQEBCwUAMBgxFjAUBgNV
+BAMMDUNBIEFiZXhhQ2xvdWQwHhcNMjYxMjE1MjAzNjE1WhcNMjcxMjE1MjAzNjE1
+WjAfMR0wGwYDVQQDDBRiZWV4LW1vYmlsZS1zZWN1cml0eTCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBALXVyY0kW4fEKQg8+jnyCH3nVWeus9dbJ9BUdIl8
+Wj5waQ0uS798ymzTl7hXG7081EPySBZNAzhrJKTS4P5nqMrfaBiMc2H3fD5R7ZG+
+pbFzQhDK7JW2vz80SOcaIEMXi2igi3mJOyUAJGRW7dEE6QarXn6tbagN5uSv4ZUB
+Qg7TC2TDbVO+Hq0tnWV/ZOcgs+vIkg2Ow4cPSZCYD+F9AW2RnSqGdn7y4wvxacGq
+EAS2Kn3GWt4916rRTTxPB6ChQDFMX4CwUog8ieMLKPdJo3Wiycg7aVohtLeatCab
+/Pfn6+gSc0SRbhFEsUsiApXD90Ks0mDVANcIafL8lqItcpkCAwEAAaNiMGAwDAYD
+VR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBaAwEwYDVR0lBAwwCgYIKwYBBQUHAwEw
+KwYDVR0RBCQwIoIgYmVleC1tb2JpbGUtc2VjdXJpdHkuYmlpeHBheS5jb20wDQYJ
+KoZIhvcNAQELBQADggEBAGBsivb5SA7LV47JuOjQ9QthgB/Dla9XFhOq2jtRH7NY
+yLCwJaDDU1/gcl2ZOTPx2I7x7X82IVXt1C7glnbwBE8lwenVYvkZmEk0V6P8Wjsh
+diNUC6iaai5e9l9dQmRmytqnf5TSnN58tub4MaXaIl4iOos2cZwgWY3wSXPqmfAi
+aJjoA64DwQ3ctsTrIwpwBQSqBQKL/geQR69wRWyftcG0tr5VezaZVZY4PIvmZBHW
+fhhmEDjN+ohBs6Gjgpf25+ZG7Q8OkrOPx9v1ZFH9PnUyFIxTsjsn2Cf/G93cMHPl
+hLPp22fvKU5Hj1DnMI//2oNMTlXOeVqkx0xpfjnTjeA=
+-----END CERTIFICATE-----
+---
+Server certificate
+subject=CN=beex-mobile-security
+issuer=CN=CA AbexaCloud
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1360 bytes and written 1672 bytes
+Verification error: unable to verify the first certificate
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 2048 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 21 (unable to verify the first certificate)
+---
+ECH: NOT CONFIGURED: -103
+---
+DONE
+
+--- Detalle legible del certificado hoja (incluye SAN) ---
+subject=CN=beex-mobile-security
+issuer=CN=CA AbexaCloud
+notBefore=Dec 15 20:36:15 2026 GMT
+notAfter=Dec 15 20:36:15 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:beex-mobile-security.biixpay.com

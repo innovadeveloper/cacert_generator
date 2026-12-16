@@ -16,7 +16,7 @@ public final class SpkiPinningDemo {
     private static final String URL_TO_CALL = "https://" + HOST + "/";
     private static final String TRUSTSTORE = "keystore_java/truststore.p12";
     private static final char[] TRUSTSTORE_PASSWORD = "abexa@123".toCharArray();
-    private static final String PIN = "V/WtG3rcQLYIO35lr0q12Hcu2cowqFgj26nbliupQrE=";
+    private static final String PIN = "TkYTqEOabdZvHC7kvVHvHLoQ77TTLNzWUb7BWF2vulk=";
     private static X509TrustManager caValidator = null;
 
     public static void main(String[] args) throws Exception {

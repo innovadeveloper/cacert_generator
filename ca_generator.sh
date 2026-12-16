@@ -136,24 +136,38 @@ accion_generar_pin() {
 accion_inspeccionar_servidor() {
   echo
   echo "--- Revisar certificados presentados por un servidor ---"
-  local host port output cert
+  local host port output cert s_client_status
   host=$(ask "Hostname (servername/SNI)" "localhost")
   port=$(ask "Puerto" "443")
   echo "Conectando a ${host}:${port} con SNI ${host}..."
   output=$(mktemp) || { echo "❌ No se pudo crear archivo temporal."; return; }
   cert=$(mktemp) || { rm -f "$output"; echo "❌ No se pudo crear archivo temporal."; return; }
-  if ! openssl s_client -showcerts -connect "${host}:${port}" -servername "$host" \
+  if openssl s_client -showcerts -connect "${host}:${port}" -servername "$host" \
       </dev/null >"$output" 2>&1; then
-    cat "$output"
-    rm -f "$output" "$cert"
-    return
+    s_client_status=0
+  else
+    s_client_status=$?
   fi
   cat "$output"
   echo
+  if (( s_client_status != 0 )); then
+    echo "⚠️ openssl s_client terminó con código ${s_client_status}; se inspeccionará el certificado recibido, si lo hay."
+  fi
   echo "--- Detalle legible del certificado hoja (incluye SAN) ---"
   awk '/-----BEGIN CERTIFICATE-----/{n++; if(n==1) p=1} p{print} /-----END CERTIFICATE-----/{if(p) exit}' "$output" > "$cert"
   if [[ -s "$cert" ]]; then
-    openssl x509 -in "$cert" -noout -subject -issuer -dates -ext subjectAltName
+    local cert_text
+    if ! openssl x509 -in "$cert" -noout -subject -issuer -dates; then
+      echo "❌ Se recibió un bloque PEM, pero OpenSSL no pudo interpretarlo como certificado."
+    elif cert_text=$(openssl x509 -in "$cert" -noout -text 2>/dev/null); then
+      printf '%s\n' "$cert_text" | awk '
+        /X509v3 Subject Alternative Name/ { print; found=1; next }
+        found && /^[[:space:]]/ { print; exit }
+        END { if (!found) print "X509v3 Subject Alternative Name: (no presente)" }
+      '
+    else
+      echo "❌ No se pudo leer el contenido del certificado para buscar el SAN."
+    fi
   else
     echo "❌ No se encontró certificado PEM en la respuesta del servidor."
   fi
@@ -288,6 +302,7 @@ while true; do
   echo
   echo "===== Laboratorio TLS ====="
   echo "Directorio actual: $(pwd)"
+  echo "Versión TLS: $(openssl version)"
   echo
   echo " 1) Generar CA autofirmada"
   echo " 2) Generar clave + CSR del servidor"
