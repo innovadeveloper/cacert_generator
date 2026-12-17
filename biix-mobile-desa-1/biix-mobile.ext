@@ -1,4 +1,4 @@
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
-subjectAltName=DNS:beex-mobile-security.biixpay.com
+subjectAltName=DNS:beexpayment.biixpay.com

@@ -10,6 +10,19 @@ ask() {
   echo "${resp:-$def}"
 }
 
+suggest_sibling() {
+  local input="$1" suffix="$2" dir stem name
+  dir="${input%/*}"
+  name="${input##*/}"
+  stem="${name%.*}"
+  [[ "$stem" == "$name" ]] && stem="$name"
+  if [[ "$dir" == "$input" ]]; then
+    printf '%s%s' "$stem" "$suffix"
+  else
+    printf '%s/%s%s' "$dir" "$stem" "$suffix"
+  fi
+}
+
 ask_yesno() {
   local prompt="$1" def="$2" resp
   read -r -p "$prompt [${def}]: " resp || true
@@ -23,6 +36,19 @@ ask_yesno() {
 
 need_openssl() {
   command -v openssl >/dev/null 2>&1 || { echo "❌ openssl no encontrado."; exit 1; }
+}
+openssl_compatibilidad() {
+  local version
+  version=$(openssl version 2>&1)
+  echo "OpenSSL/LibreSSL detectado: $version"
+  case "$version" in
+    *LibreSSL*|*"OpenSSL 1.1."*|*"OpenSSL 3."*)
+      echo "✅ Modo de conversión RSA PKCS#1 compatible (openssl rsa -in ... -out ...)."
+      ;;
+    *)
+      echo "⚠️ Versión no reconocida para conversión PKCS#1 automática. Usa LibreSSL o OpenSSL 1.1.x/3.x y vuelve a ejecutar."
+      ;;
+  esac
 }
 need_keytool() {
   command -v keytool >/dev/null 2>&1 || { echo "❌ keytool no encontrado (¿JDK instalado?)."; exit 1; }
@@ -44,6 +70,21 @@ detect_hash() {
 }
 
 pause() { read -r -p "Pulsa Enter para volver al menú..." _ || true; }
+
+convertir_rsa_pkcs1() {
+  local key_in="$1" key_out="$2"
+  if ! openssl rsa -in "$key_in" -out "$key_out"; then
+    rm -f "$key_out"
+    echo "❌ No se pudo convertir. Verifica que sea una clave RSA válida y su contraseña, si tiene."
+    return 1
+  fi
+  if [[ "$(head -n 1 "$key_out")" != "-----BEGIN RSA PRIVATE KEY-----" ]]; then
+    rm -f "$key_out"
+    echo "❌ OpenSSL no produjo una clave PKCS#1 (BEGIN RSA PRIVATE KEY)."
+    return 1
+  fi
+  chmod 600 "$key_out"
+}
 
 # ---------- acciones ----------
 accion_generar_ca() {
@@ -78,8 +119,8 @@ accion_generar_csr() {
   local cn bits key_out csr_out
   cn=$(ask "CN del servidor" "localhost")
   bits=$(ask "Bits RSA del servidor" "2048")
-  key_out=$(ask "Archivo de clave privada del servidor" "servidor.key")
-  csr_out=$(ask "Archivo CSR del servidor" "servidor.csr")
+  key_out=$(ask "Archivo de clave privada del servidor" "server.key")
+  csr_out=$(ask "Archivo CSR del servidor" "$(suggest_sibling "$key_out" ".csr")")
 
   if [[ -f "$key_out" || -f "$csr_out" ]]; then
     if [[ "$(ask_yesno "Ya existen $key_out o $csr_out. ¿Sobrescribir?" "n")" != "s" ]]; then
@@ -87,11 +128,26 @@ accion_generar_csr() {
     fi
   fi
 
+  local pkcs1_out
+  if [[ "$key_out" == *.key ]]; then
+    pkcs1_out="${key_out%.key}.pkcs1.key"
+  else
+    pkcs1_out="${key_out}.pkcs1.key"
+  fi
+  if [[ -e "$pkcs1_out" ]] && [[ "$(ask_yesno "Ya existe $pkcs1_out. ¿Sobrescribir?" "n")" != "s" ]]; then
+    echo "Cancelado."; return
+  fi
+
   openssl req -new -newkey "rsa:${bits}" -nodes \
     -keyout "$key_out" -out "$csr_out" \
     -subj "/CN=${cn}"
   chmod 600 "$key_out"
+  if ! convertir_rsa_pkcs1 "$key_out" "$pkcs1_out"; then
+    echo "⚠️ CSR generado, pero no se pudo crear la copia PKCS#1."
+    return
+  fi
   echo "✅ CSR generado: $csr_out"
+  echo "✅ Clave privada PKCS#1: $pkcs1_out"
 }
 
 accion_csr_clave_existente() {
@@ -99,8 +155,8 @@ accion_csr_clave_existente() {
   echo "--- Generar CSR reutilizando clave privada del servidor ---"
   local cn key_in csr_out
   cn=$(ask "CN del servidor" "localhost")
-  key_in=$(ask "Archivo de clave privada existente" "servidor.key")
-  csr_out=$(ask "Archivo CSR del servidor" "servidor.csr")
+  key_in=$(ask "Archivo de clave privada existente" "server.key")
+  csr_out=$(ask "Archivo CSR del servidor" "$(suggest_sibling "$key_in" ".csr")")
 
   [[ -f "$key_in" ]] || { echo "❌ No existe la clave: $key_in"; return; }
   if ! openssl pkey -in "$key_in" -noout >/dev/null 2>&1; then
@@ -178,7 +234,7 @@ accion_crear_ext() {
   echo
   echo "--- Crear archivo de extensiones del servidor ---"
   local ext_out san eku
-  ext_out=$(ask "Archivo de extensiones" "servidor.ext")
+  ext_out=$(ask "Archivo de extensiones" "server.ext")
   san=$(ask "subjectAltName" "DNS:localhost")
   eku=$(ask "extendedKeyUsage" "serverAuth")
 
@@ -203,9 +259,9 @@ accion_firmar_csr() {
   local ca_crt ca_key csr crt ext days hash
   ca_crt=$(ask "Certificado de la CA" "ca.crt")
   ca_key=$(ask "Clave privada de la CA" "ca.key")
-  csr=$(ask "CSR del servidor" "servidor.csr")
-  ext=$(ask "Archivo de extensiones" "servidor.ext")
-  crt=$(ask "Certificado de salida" "servidor.crt")
+  csr=$(ask "CSR del servidor" "server.csr")
+  ext=$(ask "Archivo de extensiones" "$(suggest_sibling "$csr" ".ext")")
+  crt=$(ask "Certificado de salida" "$(suggest_sibling "$csr" ".crt")")
   days=$(ask "Días de validez" "2")
   hash=$(detect_hash)
 
@@ -253,7 +309,7 @@ accion_crear_truststore() {
   need_keytool
   local ca_crt ts alias pass
   ca_crt=$(ask "Certificado de la CA a importar" "ca.crt")
-  ts=$(ask "Archivo truststore" "truststore.p12")
+  ts=$(ask "Archivo truststore" "$(suggest_sibling "$ca_crt" ".p12")")
   alias=$(ask "Alias" "ca-laboratorio")
   pass=$(ask "Password del truststore" "laboratorio")
   [[ -f "$ca_crt" ]] || { echo "❌ No existe $ca_crt"; return; }
@@ -272,6 +328,52 @@ accion_crear_truststore() {
     -file "$ca_crt" -keystore "$ts" -storetype PKCS12 \
     -storepass "$pass"
   echo "✅ Truststore listo: $ts"
+}
+
+accion_clave_pkcs1() {
+  echo
+  echo "--- Convertir clave RSA a PKCS#1 para KeyStore Explorer ---"
+  local key_in key_out
+  key_in=$(ask "Clave privada RSA de entrada" "server.key")
+  key_out=$(ask "Archivo PKCS#1 de salida" "$(suggest_sibling "$key_in" ".pkcs1.key")")
+  [[ -f "$key_in" ]] || { echo "❌ No existe la clave: $key_in"; return; }
+  if [[ "$key_in" == "$key_out" ]]; then
+    echo "❌ Usa un archivo de salida distinto para conservar la clave original."
+    return
+  fi
+  if [[ -e "$key_out" ]] && [[ "$(ask_yesno "Ya existe $key_out. ¿Sobrescribir?" "n")" != "s" ]]; then
+    echo "Cancelado."; return
+  fi
+  convertir_rsa_pkcs1 "$key_in" "$key_out" || return
+  echo "✅ Clave compatible generada: $key_out (PKCS#1, BEGIN RSA PRIVATE KEY)"
+}
+
+accion_crear_truststore_vacio() {
+  echo
+  echo "--- Crear truststore PKCS12 vacío ---"
+  need_keytool
+  local ts pass tmpdir temp_alias
+  ts=$(ask "Archivo truststore" "truststore-vacio.p12")
+  pass=$(ask "Password del truststore" "laboratorio")
+  [[ -n "$pass" ]] || { echo "❌ La contraseña no puede estar vacía."; return; }
+  if [[ -e "$ts" ]] && [[ "$(ask_yesno "Ya existe $ts. ¿Sobrescribir?" "n")" != "s" ]]; then
+    echo "Cancelado."; return
+  fi
+  tmpdir=$(mktemp -d) || { echo "❌ No se pudo crear un directorio temporal."; return; }
+  temp_alias="__temporal_vacio__"
+  # keytool crea primero el almacén con una entrada; al eliminarla queda un PKCS12 válido y vacío.
+  if keytool -genkeypair -noprompt -alias "$temp_alias" -keyalg RSA -keysize 2048 \
+      -dname "CN=Temporal" -validity 1 -keystore "$tmpdir/empty.p12" \
+      -storetype PKCS12 -storepass "$pass" -keypass "$pass" >/dev/null 2>&1 &&
+     keytool -delete -alias "$temp_alias" -keystore "$tmpdir/empty.p12" \
+      -storetype PKCS12 -storepass "$pass" >/dev/null 2>&1; then
+    mv -f "$tmpdir/empty.p12" "$ts"
+    echo "✅ Truststore vacío creado: $ts"
+  else
+    echo "❌ keytool no pudo crear el truststore vacío."
+    rm -f "$tmpdir/empty.p12"
+  fi
+  rmdir "$tmpdir" 2>/dev/null || true
 }
 
 accion_listar_truststore() {
@@ -298,6 +400,8 @@ accion_flujo_completo() {
 
 # ---------- menú ----------
 need_openssl
+echo "--- Compatibilidad criptográfica ---"
+openssl_compatibilidad
 while true; do
   echo
   echo "===== Laboratorio TLS ====="
@@ -317,6 +421,8 @@ while true; do
   echo "11) Generar CSR reutilizando clave privada existente"
   echo "12) Calcular pinning SHA-256 desde un certificado"
   echo "13) Revisar certificados presentados por un servername"
+  echo "14) Convertir clave RSA a PKCS#1 (KeyStore Explorer)"
+  echo "15) Crear truststore PKCS12 vacío"
   echo " 0) Salir"
   echo
   echo " Verificar SANs de un crt : openssl x509 -in servidor.crt -noout -ext subjectAltName"
@@ -336,6 +442,8 @@ while true; do
     11) accion_csr_clave_existente; pause ;;
     12) accion_generar_pin; pause ;;
     13) accion_inspeccionar_servidor; pause ;;
+    14) accion_clave_pkcs1; pause ;;
+    15) accion_crear_truststore_vacio; pause ;;
     0) echo "Adiós."; exit 0 ;;
     *) echo "Opción inválida." ;;
   esac
